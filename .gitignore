@@ -1,0 +1,26 @@
+# secrets (real and sample env files are never committed)
+.env
+.env.*
+!.env.d.ts
+*.pem
+*.key
+
+# backend data & build
+backend/*.db
+backend/*.db-shm
+backend/*.db-wal
+backend/uploads/
+backend/dmtbookhub
+backend/dmtbookhub.exe
+
+# frontend dependencies & build output
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+*.tsbuildinfo
+
+# misc
+*.log
+.DS_Store
+Thumbs.db
