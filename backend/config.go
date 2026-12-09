@@ -90,6 +90,10 @@ func loadConfig() Config {
 		WACloudAPIVersion:   env("WHATSAPP_CLOUD_API_VERSION", "v23.0"),
 		CallMeBotAPIKey:     env("CALLMEBOT_API_KEY", ""),
 	}
+	// Hosts such as Render may pass a bare host name ("dmt-web.onrender.com").
+	if c.FrontendURL != "" && !strings.Contains(c.FrontendURL, "://") {
+		c.FrontendURL = "https://" + c.FrontendURL
+	}
 	if c.StoreWhatsApp == "" {
 		c.StoreWhatsApp = c.OwnerWhatsApp
 	}

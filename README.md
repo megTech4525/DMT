@@ -84,8 +84,22 @@ Set `OWNER_WHATSAPP_NUMBER` in international format without `+`, e.g. `234XXXXXX
 
 The "Chat with us" buttons use `STORE_WHATSAPP_NUMBER` (or the owner number if it's not set) through `wa.me` links. They need no API.
 
-## Deploying
+## Deploying to Render
 
-- **API:** `go build -o dmtbookhub .` gives a single binary. Run it on any VPS (or Render/Railway/Fly with a persistent disk for `dmtbookhub.db` and `uploads/`). Set `FRONTEND_URL` to your website's address, because Paystack's return link uses it, and set a long random `ADMIN_SECRET`.
-- **Website:** deploy `frontend/` to Vercel (or `npm run build && npm start`), with `BACKEND_URL=https://<your-api-domain>`.
-- Use HTTPS for both. Back up `dmtbookhub.db` and `uploads/` regularly.
+The repo includes a Render Blueprint (`render.yaml`) that creates both services:
+
+| Service | What | Plan |
+|---|---|---|
+| `dmt-api` | Go API with a 1 GB persistent disk at `/var/data` (database and uploaded covers) | Starter (paid; disks need a paid plan) |
+| `dmt-web` | Next.js store and admin. Talks to the API over Render's private network | Free (sleeps when idle; use Starter for an always-fast store) |
+
+1. In Render, click **New > Blueprint** and pick this GitHub repo.
+2. Render asks for the secret values (marked `sync: false`): `ADMIN_PASSWORD`, `PAYSTACK_SECRET_KEY`, bank details, `OWNER_WHATSAPP_NUMBER`, `WHATSAPP_PROVIDER` (`log`, `callmebot` or `cloud`) and `CALLMEBOT_API_KEY`. Leave any you don't use blank. `ADMIN_SECRET` is generated for you.
+3. Click **Apply**. The first deploy takes a few minutes.
+4. Open `https://<dmt-web>.onrender.com`. The admin is at `/admin`.
+5. In Paystack, set the webhook URL to `https://<dmt-web>.onrender.com/api/paystack/webhook`.
+
+To change a secret later: Render dashboard > `dmt-api` > Environment. Every push to `main` redeploys automatically.
+For the Meta Cloud API, add `WHATSAPP_CLOUD_TOKEN`, `WHATSAPP_CLOUD_PHONE_NUMBER_ID` and `WHATSAPP_CLOUD_TEMPLATE` in the same place.
+
+Back up the disk regularly (Render dashboard > `dmt-api` > Disks > Snapshots).

@@ -1,0 +1,67 @@
+# Render Blueprint for DMT Book Hub.
+# In Render: New > Blueprint > pick this repo. Render creates both services and asks
+# for every value marked "sync: false". No secret is stored in this file.
+
+services:
+  # ---------- Go API (orders, books, payments, WhatsApp alerts) ----------
+  - type: web
+    name: dmt-api
+    runtime: go
+    rootDir: backend
+    region: frankfurt # closest Render region to Nigeria
+    plan: starter # a paid plan is required for the persistent disk below
+    buildCommand: go build -o app .
+    startCommand: ./app
+    healthCheckPath: /api/health
+    disk:
+      name: data
+      mountPath: /var/data # database + uploaded covers survive deploys and restarts
+      sizeGB: 1
+    envVars:
+      - key: DB_PATH
+        value: /var/data/dmtbookhub.db
+      - key: UPLOAD_DIR
+        value: /var/data/uploads
+      - key: BRAND_NAME
+        value: DMT BOOK HUB
+      - key: SEED_SAMPLE_DATA
+        value: "true"
+      - key: FRONTEND_URL # used for the Paystack return link and admin links in alerts
+        fromService:
+          type: web
+          name: dmt-web
+          property: host
+      - key: ADMIN_SECRET
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: BANK_NAME
+        sync: false
+      - key: BANK_ACCOUNT_NUMBER
+        sync: false
+      - key: BANK_ACCOUNT_NAME
+        sync: false
+      - key: OWNER_WHATSAPP_NUMBER
+        sync: false
+      - key: WHATSAPP_PROVIDER # log | callmebot | cloud
+        sync: false
+      - key: CALLMEBOT_API_KEY
+        sync: false
+
+  # ---------- Next.js storefront + admin ----------
+  - type: web
+    name: dmt-web
+    runtime: node
+    rootDir: frontend
+    region: frankfurt
+    plan: free # free plans sleep after 15 min idle; switch to starter for an always-fast store
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    envVars:
+      - key: BACKEND_URL # API's private address on Render's internal network
+        fromService:
+          type: web
+          name: dmt-api
+          property: hostport
