@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { formatNaira, type Book } from "@/lib/api";
+import { bookHref, formatNaira, type Book } from "@/lib/api";
 import { useCart } from "@/lib/cart";
 import BookCover from "./BookCover";
 import { CartIcon, CheckIcon } from "./icons";
@@ -22,7 +22,7 @@ export default function BookCard({ book, priority = false }: { book: Book; prior
   return (
     <article className="group relative flex flex-col">
       <Link
-        href={`/books/${book.id}`}
+        href={bookHref(book.id)}
         className="relative block rounded-xl bg-ink-100/70 px-[14%] pb-[10%] pt-[12%] transition duration-300 group-hover:bg-brand-50"
       >
         <div className="transition duration-300 group-hover:-translate-y-1.5">
@@ -44,7 +44,7 @@ export default function BookCard({ book, priority = false }: { book: Book; prior
       <div className="mt-3 flex flex-1 flex-col px-0.5">
         {book.category_name && <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-600">{book.category_name}</p>}
         <h3 className="mt-1 text-[15px] font-semibold leading-snug text-ink-900 line-clamp-2">
-          <Link href={`/books/${book.id}`} className="after:absolute after:inset-0 after:content-[''] focus:outline-none">
+          <Link href={bookHref(book.id)} className="after:absolute after:inset-0 after:content-[''] focus:outline-none">
             {book.title}
           </Link>
         </h3>

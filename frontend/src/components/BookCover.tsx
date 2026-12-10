@@ -1,5 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 
+import { assetUrl } from "@/lib/api";
+
 const palettes = [
   ["#1f4d3f", "#e3a447"],
   ["#5b2333", "#f2c14e"],
@@ -27,7 +29,7 @@ export default function BookCover({ title, author, coverUrl, id, className = "",
     return (
       <div className={`${frame} bg-ink-100`}>
         <img
-          src={coverUrl}
+          src={assetUrl(coverUrl)}
           alt={`Cover of ${title}`}
           className="h-full w-full object-cover"
           loading={priority ? "eager" : "lazy"}

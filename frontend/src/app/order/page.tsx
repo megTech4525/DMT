@@ -1,14 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { WhatsAppChatButton } from "@/components/WhatsAppChat";
 import { api, formatDate, formatNaira, orderSummaryText, orderWhatsAppMessage, paymentLabels, statusLabels, statusStyles, type Order } from "@/lib/api";
 import { useStoreConfig } from "@/lib/store-config";
 
+// /order/?ref=DMT-XXXXXXXXXX — the reference comes from the address.
 export default function OrderPage() {
-  const { ref } = useParams<{ ref: string }>();
+  return (
+    <Suspense fallback={<div className="py-20 text-center text-ink-500">Loading your order…</div>}>
+      <OrderDetails />
+    </Suspense>
+  );
+}
+
+function OrderDetails() {
+  const ref = useSearchParams().get("ref") ?? "";
   const { config } = useStoreConfig();
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState("");
@@ -18,10 +27,15 @@ export default function OrderPage() {
     // Paystack sends the buyer back here; ask the server to verify the payment.
     // The server checks with Paystack directly (and idempotently), so this can't be faked from the browser.
     async function load() {
+      if (!ref) {
+        setError("Order not found");
+        return;
+      }
+      const path = `/api/orders/${encodeURIComponent(ref)}`;
       try {
-        let o = await api<Order>(`/api/orders/${ref}`);
+        let o = await api<Order>(path);
         if (o.payment_method === "paystack" && o.status === "pending_payment") {
-          o = await api<Order>(`/api/orders/${ref}/verify`, { method: "POST" });
+          o = await api<Order>(`${path}/verify`, { method: "POST" });
         }
         if (!cancelled) setOrder(o);
       } catch (e) {

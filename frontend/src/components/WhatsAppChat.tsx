@@ -11,7 +11,8 @@ export function WhatsAppFloatingButton() {
   const pathname = usePathname();
   if (!config.whatsapp_number || pathname.startsWith("/admin")) return null;
   // Pages with a sticky bottom bar on phones: lift the button above it.
-  const raised = pathname.startsWith("/books/") || pathname === "/cart" || pathname === "/checkout";
+  const page = pathname.replace(/\/+$/, ""); // "/cart/" and "/cart" are the same page
+  const raised = page === "/books" || page === "/cart" || page === "/checkout";
 
   return (
     <a

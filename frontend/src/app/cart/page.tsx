@@ -3,7 +3,7 @@
 import Link from "next/link";
 import BookCover from "@/components/BookCover";
 import { ArrowRightIcon, CartIcon, LockIcon, TrashIcon } from "@/components/icons";
-import { formatNaira } from "@/lib/api";
+import { bookHref, formatNaira } from "@/lib/api";
 import { useCart } from "@/lib/cart";
 
 export default function CartPage() {
@@ -33,13 +33,13 @@ export default function CartPage() {
         <ul className="card divide-y divide-ink-100">
           {lines.map(({ book, quantity }) => (
             <li key={book.id} className="flex gap-4 p-4 sm:gap-6 sm:p-6">
-              <Link href={`/books/${book.id}`} className="w-20 shrink-0 sm:w-24">
+              <Link href={bookHref(book.id)} className="w-20 shrink-0 sm:w-24">
                 <BookCover id={book.id} title={book.title} author={book.author} coverUrl={book.cover_url} compact />
               </Link>
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <Link href={`/books/${book.id}`} className="font-semibold leading-snug hover:text-brand-600 line-clamp-2">{book.title}</Link>
+                    <Link href={bookHref(book.id)} className="font-semibold leading-snug hover:text-brand-600 line-clamp-2">{book.title}</Link>
                     <p className="mt-0.5 truncate text-sm text-ink-500">{book.author}</p>
                   </div>
                   <p className="shrink-0 font-bold">{formatNaira(book.price * quantity)}</p>

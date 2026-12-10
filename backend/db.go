@@ -1,14 +1,17 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"fmt"
 	"io/fs"
-	"os"
+	"log"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/tursodatabase/libsql-client-go/libsql"
 	_ "modernc.org/sqlite"
 )
 
@@ -63,67 +66,121 @@ CREATE TABLE IF NOT EXISTS order_items (
 	quantity INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
+
+-- Book covers. Kept in the database (not in a folder) so they survive servers whose disk is wiped.
+CREATE TABLE IF NOT EXISTS images (
+	name         TEXT PRIMARY KEY,           -- e.g. "3f9a....jpg" or "samples/atomic-habits.jpg"
+	content_type TEXT NOT NULL,
+	data         BLOB NOT NULL,
+	created_at   TEXT NOT NULL DEFAULT ` + nowSQL + `
+);
 `
 
-func openDB(path string) (*sql.DB, error) {
-	// file: URIs need forward slashes, also on Windows (C:\data\x.db -> C:/data/x.db).
-	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)", filepath.ToSlash(path))
-	db, err := sql.Open("sqlite", dsn)
-	if err != nil {
+// openDB connects to Turso when TURSO_DATABASE_URL is set, otherwise to a local SQLite file.
+// Both speak the same SQL, so the rest of the code doesn't care which one it gets.
+func openDB(cfg Config) (*sql.DB, error) {
+	var db *sql.DB
+	if cfg.TursoURL != "" {
+		var opts []libsql.Option
+		if cfg.TursoToken != "" {
+			opts = append(opts, libsql.WithAuthToken(cfg.TursoToken))
+		}
+		connector, err := libsql.NewConnector(cfg.TursoURL, opts...)
+		if err != nil {
+			return nil, fmt.Errorf("turso: %w", err)
+		}
+		db = sql.OpenDB(connector)
+		log.Printf("database: Turso (%s)", redactURL(cfg.TursoURL))
+	} else {
+		// file: URIs need forward slashes, also on Windows (C:\data\x.db -> C:/data/x.db).
+		dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)", filepath.ToSlash(cfg.DBPath))
+		var err error
+		if db, err = sql.Open("sqlite", dsn); err != nil {
+			return nil, err
+		}
+		log.Printf("database: local file %s", cfg.DBPath)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, err := db.ExecContext(ctx, schema); err != nil {
+		db.Close()
 		return nil, err
 	}
-	if err := db.Ping(); err != nil {
-		return nil, err
-	}
-	_, err = db.Exec(schema)
-	return db, err
+	return db, nil
+}
+
+// redactURL drops anything after "?" so a token pasted into the URL never reaches the logs.
+func redactURL(u string) string {
+	u, _, _ = strings.Cut(u, "?")
+	return u
 }
 
 //go:embed samplecovers/*.jpg
 var sampleCovers embed.FS
 
-// installSampleCovers copies the bundled covers of the sample books into the
-// uploads folder and attaches them to sample books that have no cover yet.
-func installSampleCovers(db *sql.DB, uploadDir string) error {
+// installSampleCovers stores the bundled covers of the sample books in the images table
+// and attaches them to sample books that have no cover yet.
+func installSampleCovers(db *sql.DB) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
 	entries, err := fs.ReadDir(sampleCovers, "samplecovers")
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(uploadDir, "samples")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	have := map[string]bool{}
+	rows, err := db.QueryContext(ctx, `SELECT name FROM images WHERE name LIKE 'samples/%'`)
+	if err != nil {
 		return err
 	}
-	for _, e := range entries {
-		dst := filepath.Join(dir, e.Name())
-		if _, err := os.Stat(dst); err != nil {
-			data, err := sampleCovers.ReadFile("samplecovers/" + e.Name())
-			if err != nil {
-				return err
-			}
-			if err := os.WriteFile(dst, data, 0o644); err != nil {
-				return err
-			}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return err
 		}
-		slug := strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))
-		rows, err := db.Query(`SELECT id, title FROM books WHERE cover_url = ''`)
+		have[name] = true
+	}
+	rows.Close()
+
+	slugToURL := map[string]string{}
+	for _, e := range entries {
+		name := "samples/" + e.Name()
+		slugToURL[strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))] = "/uploads/" + name
+		if have[name] {
+			continue // stored on an earlier start
+		}
+		data, err := sampleCovers.ReadFile("samplecovers/" + e.Name())
 		if err != nil {
 			return err
 		}
-		var ids []int64
-		for rows.Next() {
-			var id int64
-			var title string
-			if err := rows.Scan(&id, &title); err != nil {
-				rows.Close()
-				return err
-			}
-			if slugify(title) == slug {
-				ids = append(ids, id)
-			}
+		if _, err := db.ExecContext(ctx, `INSERT OR IGNORE INTO images (name, content_type, data) VALUES (?, 'image/jpeg', ?)`, name, data); err != nil {
+			return err
 		}
-		rows.Close()
-		for _, id := range ids {
-			if _, err := db.Exec(`UPDATE books SET cover_url = ? WHERE id = ?`, "/uploads/samples/"+e.Name(), id); err != nil {
+	}
+
+	type book struct {
+		id    int64
+		title string
+	}
+	var bare []book
+	rows, err = db.QueryContext(ctx, `SELECT id, title FROM books WHERE cover_url = ''`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var b book
+		if err := rows.Scan(&b.id, &b.title); err != nil {
+			rows.Close()
+			return err
+		}
+		bare = append(bare, b)
+	}
+	rows.Close()
+	for _, b := range bare {
+		if url, ok := slugToURL[slugify(b.title)]; ok {
+			if _, err := db.ExecContext(ctx, `UPDATE books SET cover_url = ? WHERE id = ?`, url, b.id); err != nil {
 				return err
 			}
 		}

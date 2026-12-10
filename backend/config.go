@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -16,9 +17,19 @@ type BankDetails struct {
 }
 
 type Config struct {
-	Port           string
-	DBPath         string
-	UploadDir      string
+	Port      string
+	DBPath    string // local SQLite file, used when TursoURL is empty
+	UploadDir string // only for covers uploaded before images moved into the database
+
+	// Turso (hosted SQLite). When set, books, orders and covers live there,
+	// so they survive restarts of a server whose own disk is wiped (e.g. Render's free plan).
+	TursoURL   string
+	TursoToken string
+
+	// Folder with the built store pages (frontend/out). When set, this server also serves
+	// the store, so one program runs everything on a single port.
+	StaticDir string
+
 	FrontendURL    string
 	BrandName      string
 	SeedSampleData bool
@@ -65,7 +76,10 @@ func loadConfig() Config {
 		Port:           env("PORT", "8080"),
 		DBPath:         env("DB_PATH", "dmtbookhub.db"),
 		UploadDir:      env("UPLOAD_DIR", "uploads"),
-		FrontendURL:    strings.TrimRight(env("FRONTEND_URL", "http://localhost:3000"), "/"),
+		TursoURL:       env("TURSO_DATABASE_URL", ""),
+		TursoToken:     env("TURSO_AUTH_TOKEN", ""),
+		StaticDir:      env("STATIC_DIR", ""),
+		FrontendURL:    strings.TrimRight(env("FRONTEND_URL", ""), "/"),
 		BrandName:      env("BRAND_NAME", "DMT BOOK HUB"),
 		SeedSampleData: env("SEED_SAMPLE_DATA", "true") == "true",
 
@@ -90,9 +104,27 @@ func loadConfig() Config {
 		WACloudAPIVersion:   env("WHATSAPP_CLOUD_API_VERSION", "v23.0"),
 		CallMeBotAPIKey:     env("CALLMEBOT_API_KEY", ""),
 	}
+	// Running locally after "npm run build": serve the built store from ../frontend/out.
+	if c.StaticDir == "" {
+		if _, err := os.Stat(filepath.Join("..", "frontend", "out", "index.html")); err == nil {
+			c.StaticDir = filepath.Join("..", "frontend", "out")
+		}
+	}
+	if c.FrontendURL == "" {
+		if c.StaticDir != "" {
+			c.FrontendURL = "http://localhost:" + c.Port // store and API on the same address
+		} else {
+			c.FrontendURL = "http://localhost:3000" // "npm run dev"
+		}
+	}
 	// Hosts such as Render may pass a bare host name ("dmt-web.onrender.com").
-	if c.FrontendURL != "" && !strings.Contains(c.FrontendURL, "://") {
+	if !strings.Contains(c.FrontendURL, "://") {
 		c.FrontendURL = "https://" + c.FrontendURL
+	}
+	// Render sets RENDER=true. Its free plan wipes the server's disk on every restart.
+	if c.TursoURL == "" && os.Getenv("RENDER") != "" {
+		log.Println("WARNING: TURSO_DATABASE_URL is not set, so books and orders are saved on this server's own disk. " +
+			"Render's free plan wipes that disk on every restart. Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.")
 	}
 	if c.StoreWhatsApp == "" {
 		c.StoreWhatsApp = c.OwnerWhatsApp
@@ -136,5 +168,8 @@ func loadDotEnv(path string) {
 		if _, exists := os.LookupEnv(key); !exists {
 			_ = os.Setenv(key, val)
 		}
+	}
+	if err := sc.Err(); err != nil {
+		log.Printf("warning: reading %s: %v", path, err)
 	}
 }

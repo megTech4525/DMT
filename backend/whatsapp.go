@@ -165,7 +165,7 @@ func (a *App) orderMessage(o Order, headline string) string {
 		fmt.Fprintf(&b, "- %d x %s (%s)\n", it.Quantity, it.Title, formatNaira(it.Price*int64(it.Quantity)))
 	}
 	fmt.Fprintf(&b, "Total: %s\n", formatNaira(o.Total))
-	fmt.Fprintf(&b, "Manage: %s/admin", a.cfg.FrontendURL)
+	fmt.Fprintf(&b, "Manage: %s/admin/", a.cfg.FrontendURL)
 	return b.String()
 }
 

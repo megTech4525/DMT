@@ -1,13 +1,17 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"path"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -24,7 +28,7 @@ func main() {
 	loadDotEnv(".env")
 	cfg := loadConfig()
 
-	db, err := openDB(cfg.DBPath)
+	db, err := openDB(cfg)
 	if err != nil {
 		log.Fatalf("database: %v", err)
 	}
@@ -34,11 +38,8 @@ func main() {
 			log.Fatalf("seed: %v", err)
 		}
 	}
-	if err := os.MkdirAll(cfg.UploadDir, 0o755); err != nil {
-		log.Fatalf("uploads dir: %v", err)
-	}
 	if cfg.SeedSampleData {
-		if err := installSampleCovers(db, cfg.UploadDir); err != nil {
+		if err := installSampleCovers(db); err != nil {
 			log.Printf("warning: sample covers: %v", err)
 		}
 	}
@@ -53,6 +54,9 @@ func main() {
 	}
 	go func() {
 		log.Printf("%s API listening on http://localhost:%s (whatsapp alerts: %s)", cfg.BrandName, cfg.Port, app.notifier.Name())
+		if cfg.StaticDir != "" {
+			log.Printf("serving the store from %s: open http://localhost:%s", cfg.StaticDir, cfg.Port)
+		}
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatal(err)
 		}
@@ -71,8 +75,18 @@ func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	admin := a.requireAdmin
 
+	// Render's health check and the keep-awake pinger call this. The tiny query also keeps
+	// the database connection warm.
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		dbStatus := "ok"
+		var one int
+		if err := a.db.QueryRowContext(ctx, `SELECT 1`).Scan(&one); err != nil {
+			log.Printf("health: database: %v", err)
+			dbStatus = "error"
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "db": dbStatus})
 	})
 	mux.HandleFunc("GET /api/config", a.handleConfig)
 	mux.HandleFunc("GET /api/categories", a.handleListCategories)
@@ -95,22 +109,90 @@ func (a *App) routes() http.Handler {
 	mux.Handle("PATCH /api/admin/orders/{id}", admin(a.handleAdminUpdateOrder))
 	mux.Handle("POST /api/admin/upload", admin(a.handleAdminUpload))
 
-	files := http.StripPrefix("/uploads/", http.FileServer(http.Dir(a.cfg.UploadDir)))
-	mux.Handle("GET /uploads/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/") { // no directory listings
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		files.ServeHTTP(w, r)
-	}))
+	mux.HandleFunc("GET /uploads/{name...}", a.handleImage)
+
+	if a.cfg.StaticDir != "" {
+		mux.Handle("GET /", staticSite(a.cfg.StaticDir))
+	}
 
 	return a.logRequests(a.cors(mux))
 }
 
+// GET /uploads/{name} serves a cover from the images table. Covers uploaded before images
+// moved into the database are still served from the old uploads folder.
+func (a *App) handleImage(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if name == "" || strings.HasSuffix(name, "/") {
+		http.NotFound(w, r)
+		return
+	}
+	var contentType string
+	var data []byte
+	err := a.db.QueryRowContext(r.Context(), `SELECT content_type, data FROM images WHERE name = ?`, name).Scan(&contentType, &data)
+	if errors.Is(err, sql.ErrNoRows) {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		http.StripPrefix("/uploads/", http.FileServer(http.Dir(a.cfg.UploadDir))).ServeHTTP(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	// Image names never change content, so browsers may keep them for a year.
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("ETag", `"`+name+`"`)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
+}
+
+// staticSite serves the built store pages (frontend/out): "/cart/" -> cart/index.html.
+// Unknown paths get the store's 404 page; folders without an index.html are never listed.
+func staticSite(dir string) http.Handler {
+	files := http.FileServer(http.Dir(dir))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := filepath.Join(dir, filepath.FromSlash(path.Clean("/"+r.URL.Path)))
+		info, err := os.Stat(p)
+		if err == nil && info.IsDir() {
+			_, err = os.Stat(filepath.Join(p, "index.html"))
+		}
+		if err != nil {
+			page, readErr := os.ReadFile(filepath.Join(dir, "404.html"))
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusNotFound)
+			if readErr == nil {
+				_, _ = w.Write(page)
+			}
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/_next/static/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
+		files.ServeHTTP(w, r)
+	})
+}
+
+// allowedOrigin says which websites may call this API from a browser (CORS).
+func (a *App) allowedOrigin(origin string) bool {
+	if origin == a.cfg.FrontendURL {
+		return true
+	}
+	// Locally the store may run on another port ("npm run dev" on :3000).
+	return isLocalhost(a.cfg.FrontendURL) && isLocalhost(origin)
+}
+
+func isLocalhost(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	h := u.Hostname()
+	return h == "localhost" || h == "127.0.0.1" || h == "::1"
+}
+
 func (a *App) cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if origin := r.Header.Get("Origin"); origin != "" && origin == a.cfg.FrontendURL {
+		if origin := r.Header.Get("Origin"); origin != "" && a.allowedOrigin(origin) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")

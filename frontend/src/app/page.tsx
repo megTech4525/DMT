@@ -7,7 +7,7 @@ import BookCard from "@/components/BookCard";
 import Photo from "@/components/Photo";
 import { ArrowRightIcon, ChatIcon, CloseIcon, ShieldIcon, SparkleIcon, TruckIcon, WhatsAppIcon } from "@/components/icons";
 import BookCover from "@/components/BookCover";
-import { api, whatsappLink, type Book } from "@/lib/api";
+import { api, bookHref, whatsappLink, type Book } from "@/lib/api";
 import { useCategories } from "@/lib/categories";
 import { photos, sectionPhoto } from "@/lib/images";
 import { useStoreConfig } from "@/lib/store-config";
@@ -105,7 +105,7 @@ function Hero() {
                 return (
                   <Link
                     key={b.id}
-                    href={`/books/${b.id}`}
+                    href={bookHref(b.id)}
                     className={`w-[27%] transition duration-300 hover:-translate-y-5 ${pose}`}
                     aria-label={b.title}
                   >

@@ -57,7 +57,7 @@ func (a *App) paystackInitialize(ctx context.Context, o Order) (string, error) {
 		"amount":       o.Total, // kobo
 		"currency":     "NGN",
 		"reference":    o.Reference,
-		"callback_url": a.cfg.FrontendURL + "/order/" + o.Reference,
+		"callback_url": a.cfg.FrontendURL + "/order/?ref=" + o.Reference,
 		"metadata": map[string]any{
 			"customer_name":  o.CustomerName,
 			"customer_phone": o.CustomerPhone,

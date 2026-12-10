@@ -77,6 +77,24 @@ export type StoreConfig = {
   bank: BankDetails;
 };
 
+// Where the Go API lives. Baked into the pages at build time (NEXT_PUBLIC_ variables are).
+// - Render: NEXT_PUBLIC_API_URL = the API's public address, e.g. https://dmt-api.onrender.com
+// - Built and served by the Go API locally: empty, so requests go to the same address.
+// - `npm run dev`: the API on http://localhost:8080.
+const rawApiUrl =
+  process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === "development" ? "http://localhost:8080" : "");
+export const API_BASE = (rawApiUrl && !rawApiUrl.includes("://") ? `https://${rawApiUrl}` : rawApiUrl).replace(/\/+$/, "");
+
+// Covers are stored as "/uploads/<name>" on the API; outside links are used as they are.
+export function assetUrl(url: string): string {
+  return url.startsWith("/") ? API_BASE + url : url;
+}
+
+// Book and order pages read their id from the address (?id=, ?ref=), because a static site
+// can't have one ready-made page per book: books are added after the site is built.
+export const bookHref = (id: number | string) => `/books/?id=${id}`;
+export const orderHref = (ref: string) => `/order/?ref=${encodeURIComponent(ref)}`;
+
 export class ApiError extends Error {
   constructor(message: string, public status: number) {
     super(message);
@@ -99,7 +117,7 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
 
   let res: Response;
   try {
-    res = await fetch(path, { ...rest, headers, body: payload, cache: "no-store" });
+    res = await fetch(API_BASE + path, { ...rest, headers, body: payload, cache: "no-store" });
   } catch {
     throw new ApiError("Can't reach the store right now. Check your connection.", 0);
   }
@@ -141,28 +159,21 @@ export function orderWhatsAppMessage(order: Order, brandName: string, origin: st
       : order.payment_method === "transfer" && order.status === "pending_payment"
         ? "Bank transfer (I'll send the transfer)"
         : `${paymentLabels[order.payment_method]} (${statusLabels[order.status]})`;
-  return (
-    `Hello ${brandName}, I just placed an order.
-
-` +
-    `Order: ${order.reference}
-` +
-    `Name: ${order.customer_name}
-` +
-    `Phone: ${order.customer_phone}
-` +
-    `Delivery address: ${order.delivery_address}
-` +
-    (order.note ? `Note: ${order.note}
-` : "") +
-    `Payment: ${payment}
-
-` +
-    orderSummaryText(order) +
-    `
-
-Order page: ${origin}/order/${order.reference}`
-  );
+  const lines = [
+    `Hello ${brandName}, I just placed an order.`,
+    "",
+    `Order: ${order.reference}`,
+    `Name: ${order.customer_name}`,
+    `Phone: ${order.customer_phone}`,
+    `Delivery address: ${order.delivery_address}`,
+    ...(order.note ? [`Note: ${order.note}`] : []),
+    `Payment: ${payment}`,
+    "",
+    orderSummaryText(order),
+    "",
+    `Order page: ${origin}${orderHref(order.reference)}`,
+  ];
+  return lines.join("\n");
 }
 
 export function formatDate(iso: string): string {

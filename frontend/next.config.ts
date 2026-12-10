@@ -1,18 +1,13 @@
 import type { NextConfig } from "next";
 
-// The Go API. The browser only talks to Next.js; these rewrites proxy to Go,
-// so there are no CORS issues and the API URL never appears in client code.
-// On Render this is the API's private "host:port", so add the scheme when it's missing.
-const rawBackend = process.env.BACKEND_URL || "http://localhost:8080";
-const backend = (rawBackend.includes("://") ? rawBackend : `http://${rawBackend}`).replace(/\/$/, "");
-
+// The store is exported as plain files (HTML, CSS, JS) into the "out" folder by `npm run build`.
+// Any static host can serve them (Render Static Site, or the Go API itself when run locally),
+// and a static site never sleeps. The pages talk to the Go API from the browser;
+// its address is NEXT_PUBLIC_API_URL (see src/lib/api.ts).
 const nextConfig: NextConfig = {
-  async rewrites() {
-    return [
-      { source: "/api/:path*", destination: `${backend}/api/:path*` },
-      { source: "/uploads/:path*", destination: `${backend}/uploads/:path*` },
-    ];
-  },
+  output: "export",
+  // Write "cart/index.html" instead of "cart.html", so every static host finds /cart/.
+  trailingSlash: true,
 };
 
 export default nextConfig;

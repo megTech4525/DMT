@@ -9,8 +9,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -240,8 +238,23 @@ func (a *App) handleAdminDeleteCategory(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusNotFound, "Section not found")
 		return
 	}
-	// Books in this section stay in the store, just without a section (ON DELETE SET NULL).
-	if _, err := a.db.ExecContext(r.Context(), `DELETE FROM categories WHERE id = ?`, id); err != nil {
+	// Books in this section stay in the store, just without a section. Done explicitly
+	// rather than relying on the foreign-key rule, which not every database connection enables.
+	tx, err := a.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(r.Context(), `UPDATE books SET category_id = NULL WHERE category_id = ?`, id); err != nil {
+		serverError(w, err)
+		return
+	}
+	if _, err := tx.ExecContext(r.Context(), `DELETE FROM categories WHERE id = ?`, id); err != nil {
+		serverError(w, err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
 		serverError(w, err)
 		return
 	}
@@ -311,18 +324,24 @@ var imageExt = map[string]string{
 	"image/gif":  ".gif",
 }
 
-// POST /api/admin/upload (multipart field "file") — returns {"url": "/uploads/<name>"}.
+// POST /api/admin/upload (multipart field "file") — stores the image in the database and
+// returns {"url": "/uploads/<name>"}.
 func (a *App) handleAdminUpload(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 5<<20+1024)
+	const maxImage = 5 << 20
+	r.Body = http.MaxBytesReader(w, r.Body, maxImage+64<<10) // room for the multipart wrapping
 	file, _, err := r.FormFile("file")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "Choose an image under 5 MB")
 		return
 	}
 	defer file.Close()
-	head := make([]byte, 512)
-	n, _ := io.ReadFull(file, head)
-	ext, ok := imageExt[http.DetectContentType(head[:n])]
+	data, err := io.ReadAll(io.LimitReader(file, maxImage+1))
+	if err != nil || len(data) > maxImage {
+		writeError(w, http.StatusBadRequest, "Image is too large (max 5 MB)")
+		return
+	}
+	contentType := http.DetectContentType(data)
+	ext, ok := imageExt[contentType]
 	if !ok {
 		writeError(w, http.StatusBadRequest, "Only JPG, PNG, WebP or GIF images are allowed")
 		return
@@ -330,20 +349,8 @@ func (a *App) handleAdminUpload(w http.ResponseWriter, r *http.Request) {
 	nameBytes := make([]byte, 16)
 	_, _ = rand.Read(nameBytes)
 	name := hex.EncodeToString(nameBytes) + ext
-	out, err := os.Create(filepath.Join(a.cfg.UploadDir, name))
-	if err != nil {
+	if _, err := a.db.ExecContext(r.Context(), `INSERT INTO images (name, content_type, data) VALUES (?, ?, ?)`, name, contentType, data); err != nil {
 		serverError(w, err)
-		return
-	}
-	defer out.Close()
-	_, err = out.Write(head[:n])
-	if err == nil {
-		_, err = io.Copy(out, file)
-	}
-	if err != nil {
-		out.Close()
-		_ = os.Remove(filepath.Join(a.cfg.UploadDir, name))
-		writeError(w, http.StatusBadRequest, "Image is too large (max 5 MB)")
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]string{"url": "/uploads/" + name})

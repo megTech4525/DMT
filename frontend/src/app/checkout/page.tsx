@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import BookCover from "@/components/BookCover";
 import { LockIcon, WhatsAppIcon } from "@/components/icons";
-import { api, formatNaira, orderWhatsAppMessage, whatsappLink, type BankDetails, type Order, type PaymentMethod } from "@/lib/api";
+import { api, formatNaira, orderHref, orderWhatsAppMessage, whatsappLink, type BankDetails, type Order, type PaymentMethod } from "@/lib/api";
 import { useCart } from "@/lib/cart";
 import { useStoreConfig } from "@/lib/store-config";
 
@@ -109,14 +109,14 @@ export default function CheckoutPage() {
         );
         if (waTab) {
           waTab.location.href = link;
-          router.push(`/order/${res.order.reference}`);
+          router.push(orderHref(res.order.reference));
         } else {
           window.location.href = link;
         }
       } else if (res.authorization_url) {
         window.location.href = res.authorization_url; // Paystack checkout
       } else {
-        router.push(`/order/${res.order.reference}`);
+        router.push(orderHref(res.order.reference));
       }
     } catch (err) {
       waTab?.close();

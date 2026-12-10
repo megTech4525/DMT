@@ -1,6 +1,12 @@
-# Render Blueprint for DMT Book Hub.
+# Render Blueprint for DMT Book Hub (free setup).
 # In Render: New > Blueprint > pick this repo. Render creates both services and asks
 # for every value marked "sync: false". No secret is stored in this file.
+#
+#   dmt-web  Static Site, free: the store pages. Plain files on Render's CDN; never sleeps.
+#   dmt-api  Web Service, free: the Go API. Keep it awake with a pinger on /api/health
+#            (e.g. cron-job.org every 10 minutes).
+#   Turso    Free hosted database (turso.tech): books, orders and covers. It lives outside
+#            Render, so nothing is lost when the free API restarts.
 
 services:
   # ---------- Go API (orders, books, payments, WhatsApp alerts) ----------
@@ -9,25 +15,21 @@ services:
     runtime: go
     rootDir: backend
     region: frankfurt # closest Render region to Nigeria
-    plan: starter # a paid plan is required for the persistent disk below
+    plan: free
     buildCommand: go build -o app .
     startCommand: ./app
     healthCheckPath: /api/health
-    disk:
-      name: data
-      mountPath: /var/data # database + uploaded covers survive deploys and restarts
-      sizeGB: 1
     envVars:
-      - key: DB_PATH
-        value: /var/data/dmtbookhub.db
-      - key: UPLOAD_DIR
-        value: /var/data/uploads
+      - key: TURSO_DATABASE_URL # libsql://<database>-<account>.turso.io
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: FRONTEND_URL # the store's address, e.g. https://dmt-web.onrender.com (allowed to call the API; Paystack return link)
+        sync: false
       - key: BRAND_NAME
         value: DMT BOOK HUB
       - key: SEED_SAMPLE_DATA
         value: "true"
-      - key: FRONTEND_URL # the store's public address, e.g. https://dmt-web.onrender.com (Paystack return link, links in alerts)
-        sync: false
       - key: ADMIN_SECRET
         generateValue: true
       - key: ADMIN_PASSWORD
@@ -47,18 +49,17 @@ services:
       - key: CALLMEBOT_API_KEY
         sync: false
 
-  # ---------- Next.js storefront + admin ----------
+  # ---------- Store pages (static files built by Next.js) ----------
   - type: web
     name: dmt-web
-    runtime: node
+    runtime: static
     rootDir: frontend
-    region: frankfurt
-    plan: free # free plans sleep after 15 min idle; switch to starter for an always-fast store
     buildCommand: npm ci && npm run build
-    startCommand: npm start
+    staticPublishPath: out
+    headers:
+      - path: /_next/static/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
     envVars:
-      - key: BACKEND_URL # API's private address on Render's internal network
-        fromService:
-          type: web
-          name: dmt-api
-          property: hostport
+      - key: NEXT_PUBLIC_API_URL # the API's public address, e.g. https://dmt-api.onrender.com
+        sync: false

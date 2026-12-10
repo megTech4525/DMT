@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import BookCard from "@/components/BookCard";
 import BookCover from "@/components/BookCover";
 import { ChevronRightIcon, LockIcon, ShieldIcon, TruckIcon } from "@/components/icons";
@@ -11,8 +11,17 @@ import { api, formatNaira, type Book } from "@/lib/api";
 import { useCart } from "@/lib/cart";
 import { useStoreConfig } from "@/lib/store-config";
 
+// /books/?id=5 — the id comes from the address, so books added later need no rebuild.
 export default function BookPage() {
-  const { id } = useParams<{ id: string }>();
+  return (
+    <Suspense fallback={<div className="min-h-[60vh]" />}>
+      <BookDetails />
+    </Suspense>
+  );
+}
+
+function BookDetails() {
+  const id = useSearchParams().get("id") ?? "";
   const router = useRouter();
   const { add } = useCart();
   const { config } = useStoreConfig();
@@ -26,6 +35,11 @@ export default function BookPage() {
     let alive = true;
     setBook(null);
     setQty(1);
+    if (!/^\d+$/.test(id)) {
+      setError("Book not found");
+      return;
+    }
+    setError("");
     api<Book>(`/api/books/${id}`)
       .then((b) => {
         if (!alive) return;
