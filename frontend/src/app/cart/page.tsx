@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import BookCover from "@/components/BookCover";
-import { ArrowRightIcon, CartIcon, LockIcon, TrashIcon } from "@/components/icons";
+import { ArrowRightIcon, CartIcon, LockIcon, TrashIcon, WhatsAppIcon } from "@/components/icons";
 import { bookHref, formatNaira } from "@/lib/api";
 import { useCart } from "@/lib/cart";
+import { paymentInfo, useStoreConfig } from "@/lib/store-config";
 
 export default function CartPage() {
+  const { config, loaded } = useStoreConfig();
+  const pay = paymentInfo(config);
   const { lines, ready, total, count, setQuantity, remove } = useCart();
 
   if (!ready) return <div className="min-h-[50vh]" />;
@@ -70,13 +73,17 @@ export default function CartPage() {
             <span>Total</span><span>{formatNaira(total)}</span>
           </div>
           <Link href="/checkout" className="btn-accent mt-6 h-12 w-full text-[15px]">Proceed to checkout <ArrowRightIcon className="h-4 w-4" /></Link>
-          <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-ink-500"><LockIcon className="h-3.5 w-3.5" /> Secure checkout with Paystack or bank transfer</p>
+          {loaded && (
+            <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-ink-500">
+              {pay.online ? <LockIcon className="h-3.5 w-3.5" /> : <WhatsAppIcon className="h-3.5 w-3.5" />} {pay.long}
+            </p>
+          )}
           <Link href="/#catalog" className="mt-4 block text-center text-sm font-medium text-ink-600 hover:text-ink-900">Continue shopping</Link>
         </aside>
       </div>
 
       {/* Sticky checkout bar on phones and tablets */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.2)] backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.2)] backdrop-blur lg:hidden">
         <div className="mx-auto flex max-w-3xl items-center gap-4">
           <div>
             <p className="text-xs text-ink-500">Total</p>

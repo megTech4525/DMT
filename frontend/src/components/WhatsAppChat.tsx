@@ -10,17 +10,18 @@ export function WhatsAppFloatingButton() {
   const { config } = useStoreConfig();
   const pathname = usePathname();
   if (!config.whatsapp_number || pathname.startsWith("/admin")) return null;
-  // Pages with a sticky bottom bar on phones: lift the button above it.
+  // These pages have their own WhatsApp button or a sticky action bar on phones and tablets,
+  // where a floating bubble would only cover content: show it there on desktops only.
   const page = pathname.replace(/\/+$/, ""); // "/cart/" and "/cart" are the same page
-  const raised = page === "/books" || page === "/cart" || page === "/checkout";
+  const busyOnSmallScreens = ["/books", "/cart", "/checkout", "/order"].includes(page);
 
   return (
     <a
       href={whatsappLink(config.whatsapp_number, `Hello ${config.brand_name}, I have a question about a book.`)}
       target="_blank"
       rel="noopener noreferrer"
-      className={`fixed right-4 z-40 flex items-center gap-2 rounded-full bg-whatsapp p-3 text-sm font-semibold text-white shadow-lg shadow-black/20 transition hover:scale-105 hover:bg-whatsapp-dark sm:right-6 sm:pr-4 md:bottom-6 ${
-        raised ? "bottom-24" : "bottom-5"
+      className={`fixed right-4 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-40 items-center gap-2 rounded-full bg-whatsapp p-3 text-sm font-semibold text-white shadow-lg shadow-black/20 transition hover:scale-105 hover:bg-whatsapp-dark active:scale-95 sm:right-6 sm:pr-4 md:bottom-6 ${
+        busyOnSmallScreens ? "hidden lg:flex" : "flex"
       }`}
       aria-label="Chat with the seller on WhatsApp"
     >

@@ -9,13 +9,15 @@ import { StoreConfigProvider } from "@/lib/store-config";
 export const metadata: Metadata = {
   title: "DMT Book Hub | Books for every reader",
   description:
-    "Shop fiction, business, self-help, faith, children's books and textbooks at DMT Book Hub. Pay securely with Paystack or bank transfer, with delivery nationwide.",
+    "Shop fiction, business, self-help, faith, children's books and textbooks at DMT Book Hub. Order online with delivery nationwide.",
 };
 
 export const viewport: Viewport = {
   themeColor: "#161512",
   width: "device-width",
   initialScale: 1,
+  // Use the whole iPhone screen; fixed bars add the home-indicator space themselves (env(safe-area-inset-*)).
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -243,7 +243,7 @@ export default function CheckoutPage() {
       </div>
 
       {/* Sticky pay bar on phones and tablets */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.2)] backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.2)] backdrop-blur lg:hidden">
         <div className="mx-auto flex max-w-3xl items-center gap-4">
           <div>
             <p className="text-xs text-ink-500">Total</p>

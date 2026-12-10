@@ -71,6 +71,25 @@ func digitsOnly(s string) string {
 	return b.String()
 }
 
+// internationalNumber turns the ways people write a Nigerian phone number into the
+// international form WhatsApp needs (234 + number without its first 0):
+//
+//	"0803 123 4567", "08031234567", "+234 803 123 4567", "8031234567" -> "2348031234567"
+//
+// Numbers already in another country's international form are left as they are.
+func internationalNumber(s string) string {
+	d := digitsOnly(s)
+	switch {
+	case len(d) == 11 && d[0] == '0': // local form: 0803...
+		return "234" + d[1:]
+	case len(d) == 10 && (d[0] == '7' || d[0] == '8' || d[0] == '9'): // local form without the 0
+		return "234" + d
+	case strings.HasPrefix(d, "2340") && len(d) == 14: // "+234 0803..." (a common slip)
+		return "234" + d[4:]
+	}
+	return d
+}
+
 func loadConfig() Config {
 	c := Config{
 		Port:           env("PORT", "8080"),
@@ -93,8 +112,8 @@ func loadConfig() Config {
 			AccountName:   env("BANK_ACCOUNT_NAME", ""),
 		},
 
-		OwnerWhatsApp: digitsOnly(env("OWNER_WHATSAPP_NUMBER", "")),
-		StoreWhatsApp: digitsOnly(env("STORE_WHATSAPP_NUMBER", "")),
+		OwnerWhatsApp: internationalNumber(env("OWNER_WHATSAPP_NUMBER", "")),
+		StoreWhatsApp: internationalNumber(env("STORE_WHATSAPP_NUMBER", "")),
 
 		WhatsAppProvider:    strings.ToLower(env("WHATSAPP_PROVIDER", "log")),
 		WACloudToken:        env("WHATSAPP_CLOUD_TOKEN", ""),

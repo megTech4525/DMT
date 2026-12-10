@@ -10,7 +10,7 @@ import BookCover from "@/components/BookCover";
 import { api, bookHref, whatsappLink, type Book } from "@/lib/api";
 import { useCategories } from "@/lib/categories";
 import { photos, sectionPhoto } from "@/lib/images";
-import { useStoreConfig } from "@/lib/store-config";
+import { paymentInfo, useStoreConfig } from "@/lib/store-config";
 
 export default function HomePage() {
   return (
@@ -123,9 +123,11 @@ function Hero() {
 }
 
 function TrustStrip() {
+  const { config } = useStoreConfig();
+  const pay = paymentInfo(config);
   const items = [
     { icon: TruckIcon, title: "Nationwide delivery", text: "Fast dispatch to any state" },
-    { icon: ShieldIcon, title: "Secure payment", text: "Paystack or bank transfer" },
+    { icon: ShieldIcon, title: pay.title, text: pay.detail },
     { icon: SparkleIcon, title: "Original books", text: "Quality copies, well packed" },
     { icon: ChatIcon, title: "WhatsApp support", text: "Real people, quick replies" },
   ];
@@ -286,7 +288,7 @@ function Catalog() {
               <select
                 value={section}
                 onChange={(e) => update({ section: e.target.value })}
-                className="h-11 w-full truncate rounded-xl border border-ink-200 bg-white pl-3 pr-8 text-sm font-medium text-ink-800 outline-none focus:border-brand-500"
+                className="h-11 w-full truncate rounded-xl border border-ink-200 bg-white pl-3 pr-8 text-base font-medium text-ink-800 outline-none focus:border-brand-500"
               >
                 <option value="">All books</option>
                 {categories.map((c) => <option key={c.id} value={c.slug}>{c.name}</option>)}
@@ -297,7 +299,7 @@ function Catalog() {
               <select
                 value={sort}
                 onChange={(e) => update({ sort: e.target.value })}
-                className="h-11 w-full truncate rounded-xl border border-ink-200 bg-white pl-3 pr-8 text-sm font-medium text-ink-800 outline-none focus:border-brand-500"
+                className="h-11 w-full truncate rounded-xl border border-ink-200 bg-white pl-3 pr-8 text-base font-medium text-ink-800 outline-none focus:border-brand-500"
               >
                 {sorts.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
               </select>

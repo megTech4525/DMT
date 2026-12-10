@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { whatsappLink } from "@/lib/api";
 import { useCart } from "@/lib/cart";
 import { useCategories } from "@/lib/categories";
-import { useStoreConfig } from "@/lib/store-config";
+import { paymentInfo, useStoreConfig } from "@/lib/store-config";
 import { BookIcon, CartIcon, ChevronRightIcon, CloseIcon, MenuIcon, SearchIcon, WhatsAppIcon } from "./icons";
 
 export function Logo({ light = false }: { light?: boolean }) {
@@ -22,7 +22,7 @@ export function Logo({ light = false }: { light?: boolean }) {
   );
 }
 
-function SearchBox({ onDone, className = "" }: { onDone?: () => void; className?: string }) {
+function SearchBox({ onDone, className = "", inputId }: { onDone?: () => void; className?: string; inputId?: string }) {
   const router = useRouter();
   const [q, setQ] = useState("");
   return (
@@ -38,11 +38,14 @@ function SearchBox({ onDone, className = "" }: { onDone?: () => void; className?
     >
       <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-ink-400" />
       <input
+        id={inputId}
+        type="search"
+        enterKeyHint="search"
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="Search titles or authors"
         aria-label="Search books"
-        className="h-11 w-full rounded-full border border-ink-200 bg-ink-50 pl-10 pr-4 text-sm outline-none transition placeholder:text-ink-400 focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-100"
+        className="h-11 w-full appearance-none rounded-full border border-ink-200 bg-ink-50 pl-10 pr-4 text-base outline-none md:text-sm transition placeholder:text-ink-400 focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-100"
       />
     </form>
   );
@@ -54,8 +57,17 @@ export default function Header() {
   const categories = useCategories();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const pay = paymentInfo(config);
 
   useEffect(() => setOpen(false), [pathname]);
+  // A soft shadow under the pinned header once the page scrolls.
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
     return () => {
@@ -78,7 +90,10 @@ export default function Header() {
     <>
       <div className="bg-forest-800 text-[13px] text-white/85">
         <div className="container-x flex h-9 items-center justify-center gap-6 sm:justify-between">
-          <p className="truncate">Delivery nationwide · Pay securely with Paystack or bank transfer</p>
+          <p className="truncate">
+            <span className="sm:hidden">Nationwide delivery · {pay.short}</span>
+            <span className="hidden sm:inline">Delivery nationwide · {pay.long}</span>
+          </p>
           {config.whatsapp_number && (
             <a
               href={whatsappLink(config.whatsapp_number, `Hello ${config.brand_name}, I have a question.`)}
@@ -92,7 +107,11 @@ export default function Header() {
         </div>
       </div>
 
-      <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
+      <header
+        className={`sticky top-0 z-40 border-b bg-white/95 backdrop-blur transition-shadow supports-[backdrop-filter]:bg-white/85 ${
+          scrolled ? "border-ink-100 shadow-[0_4px_16px_-8px_rgb(0_0_0/0.15)]" : "border-transparent md:border-ink-100"
+        }`}
+      >
         <div className="container-x flex h-16 items-center gap-4 lg:h-[72px] lg:gap-8">
           <button
             className="-ml-2 grid h-10 w-10 place-items-center rounded-full text-ink-700 hover:bg-ink-100 lg:hidden"
@@ -114,9 +133,20 @@ export default function Header() {
 
           <SearchBox className="ml-auto hidden w-full min-w-0 max-w-sm md:block" />
 
+          <button
+            className="ml-auto grid h-11 w-11 place-items-center rounded-full text-ink-700 hover:bg-ink-100 md:hidden"
+            aria-label="Search books"
+            onClick={() => {
+              window.scrollTo({ top: 0, behavior: "smooth" });
+              document.getElementById("mobile-search")?.focus({ preventScroll: true });
+            }}
+          >
+            <SearchIcon className="h-[22px] w-[22px]" />
+          </button>
+
           <Link
             href="/cart"
-            className="relative ml-auto flex h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-ink-800 hover:bg-ink-100 md:ml-0"
+            className="relative -mr-2 flex h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-ink-800 hover:bg-ink-100 md:mr-0"
             aria-label={`Cart, ${count} items`}
           >
             <CartIcon className="h-6 w-6" />
@@ -128,10 +158,12 @@ export default function Header() {
             )}
           </Link>
         </div>
-        <div className="container-x pb-3 md:hidden">
-          <SearchBox />
-        </div>
       </header>
+      <div className="border-b border-ink-100 bg-white md:hidden">
+        <div className="container-x pb-3 pt-1">
+          <SearchBox inputId="mobile-search" />
+        </div>
+      </div>
 
       {/* Mobile menu */}
       <div className={`fixed inset-0 z-50 lg:hidden ${open ? "" : "pointer-events-none"}`} aria-hidden={!open}>
@@ -174,7 +206,7 @@ export default function Header() {
             </ul>
           </div>
           {config.whatsapp_number && (
-            <div className="border-t border-ink-100 p-5">
+            <div className="border-t border-ink-100 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
               <a
                 href={whatsappLink(config.whatsapp_number, `Hello ${config.brand_name}, I have a question.`)}
                 target="_blank"

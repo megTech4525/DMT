@@ -35,10 +35,18 @@
 
 html {
   scroll-behavior: smooth;
+  /* iPhones enlarge text by themselves when the phone is turned sideways; keep our sizes. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* No grey box flashing over links and buttons when tapped. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
   @apply bg-ink-50 font-sans text-ink-900 antialiased;
+  /* With viewport-fit=cover, keep content clear of the notch in landscape. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 /* Shared component classes live in the components layer so utilities (hidden, w-full...) override them. */
@@ -53,7 +61,7 @@ body {
   .btn-outline,
   .btn-whatsapp,
   .btn-light {
-    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary {
     @apply bg-ink-900 text-white hover:bg-ink-700;
@@ -72,7 +80,7 @@ body {
   }
 
   .input {
-    @apply w-full rounded-xl border border-ink-200 bg-white px-3.5 py-2.5 text-[15px] outline-none transition placeholder:text-ink-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100;
+    @apply w-full rounded-xl border border-ink-200 bg-white px-3.5 py-2.5 text-base outline-none sm:text-[15px] transition placeholder:text-ink-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100;
   }
   .label {
     @apply mb-1.5 block text-sm font-medium text-ink-700;

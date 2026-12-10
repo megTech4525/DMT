@@ -92,7 +92,7 @@ function BookDetails() {
 
   return (
     <>
-      <div className="container-x pb-28 pt-6 sm:pt-8 md:pb-0">
+      <div className="container-x pt-6 sm:pt-8">
         <nav className="flex items-center gap-1.5 overflow-hidden text-sm text-ink-500" aria-label="Breadcrumb">
           <Link href="/" className="shrink-0 hover:text-ink-900">Home</Link>
           <ChevronRightIcon className="h-3.5 w-3.5 shrink-0" />
@@ -108,7 +108,7 @@ function BookDetails() {
         <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-16">
           {/* Cover on a soft stage */}
           <div className="md:sticky md:top-28 md:self-start">
-            <div className="rounded-3xl bg-gradient-to-br from-brand-50 via-ink-100 to-ink-200/60 px-[18%] py-[12%]">
+            <div className="rounded-3xl bg-gradient-to-br from-brand-50 via-ink-100 to-ink-200/60 px-[27%] py-7 sm:px-[18%] sm:py-[12%]">
               <BookCover id={book.id} title={book.title} author={book.author} coverUrl={book.cover_url} priority className="shadow-2xl" />
             </div>
           </div>
@@ -190,7 +190,7 @@ function BookDetails() {
 
       {/* Sticky purchase bar on phones */}
       {!soldOut && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.2)] backdrop-blur md:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.2)] backdrop-blur md:hidden">
           <div className="flex items-center gap-2">
             <QtyPicker qty={qty} setQty={setQty} max={book.stock} compact />
             <button className="btn-outline h-11 flex-1 px-3" onClick={addToCart}>{added ? "Added ✓" : "Add to cart"}</button>
