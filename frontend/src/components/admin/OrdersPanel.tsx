@@ -7,6 +7,7 @@ import {
   formatDate,
   formatNaira,
   orderSummaryText,
+  paymentLabels,
   statusLabels,
   statusStyles,
   whatsappLink,
@@ -121,7 +122,7 @@ export default function OrdersPanel({ token, onError }: Props) {
                   <Detail label="Delivery address"><span className="whitespace-pre-line">{o.delivery_address}</span></Detail>
                   {o.note && <Detail label="Note">{o.note}</Detail>}
                   <Detail label="Payment">
-                    {o.payment_method === "paystack" ? "Paystack" : "Bank transfer"}
+                    {paymentLabels[o.payment_method]}
                     {o.transfer_sender && <> · paid from <b>{o.transfer_sender}</b></>}
                     {o.paid_at && <> · confirmed {formatDate(o.paid_at)}</>}
                   </Detail>

@@ -44,13 +44,21 @@ export type Order = {
   customer_phone: string;
   delivery_address: string;
   note: string;
-  payment_method: "paystack" | "transfer";
+  payment_method: PaymentMethod;
   status: OrderStatus;
   total: number;
   transfer_sender: string;
   paid_at: string | null;
   created_at: string;
   items: OrderItem[];
+};
+
+export type PaymentMethod = "paystack" | "transfer" | "whatsapp";
+
+export const paymentLabels: Record<PaymentMethod, string> = {
+  paystack: "Paystack",
+  transfer: "Bank transfer",
+  whatsapp: "Arranged on WhatsApp",
 };
 
 export type BankDetails = {
@@ -65,6 +73,7 @@ export type StoreConfig = {
   currency: string;
   paystack_enabled: boolean;
   transfer_enabled: boolean;
+  whatsapp_order_enabled: boolean;
   bank: BankDetails;
 };
 
@@ -122,6 +131,38 @@ export function orderSummaryText(order: Pick<Order, "items" | "total">): string 
     (it) => `- ${it.quantity} x ${it.title} (${formatNaira(it.price * it.quantity)})`,
   );
   return `Books ordered:\n${lines.join("\n")}\nTotal: ${formatNaira(order.total)}`;
+}
+
+// The full order, written for the buyer to send to the store from their own WhatsApp.
+export function orderWhatsAppMessage(order: Order, brandName: string, origin: string): string {
+  const payment =
+    order.payment_method === "whatsapp"
+      ? "To be agreed on WhatsApp"
+      : order.payment_method === "transfer" && order.status === "pending_payment"
+        ? "Bank transfer (I'll send the transfer)"
+        : `${paymentLabels[order.payment_method]} (${statusLabels[order.status]})`;
+  return (
+    `Hello ${brandName}, I just placed an order.
+
+` +
+    `Order: ${order.reference}
+` +
+    `Name: ${order.customer_name}
+` +
+    `Phone: ${order.customer_phone}
+` +
+    `Delivery address: ${order.delivery_address}
+` +
+    (order.note ? `Note: ${order.note}
+` : "") +
+    `Payment: ${payment}
+
+` +
+    orderSummaryText(order) +
+    `
+
+Order page: ${origin}/order/${order.reference}`
+  );
 }
 
 export function formatDate(iso: string): string {

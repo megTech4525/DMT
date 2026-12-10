@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS orders (
 	customer_phone   TEXT NOT NULL,
 	delivery_address TEXT NOT NULL,
 	note             TEXT NOT NULL DEFAULT '',
-	payment_method   TEXT NOT NULL,          -- paystack | transfer
+	payment_method   TEXT NOT NULL,          -- paystack | transfer | whatsapp
 	status           TEXT NOT NULL,
 	total            INTEGER NOT NULL,       -- in kobo
 	transfer_sender  TEXT NOT NULL DEFAULT '',

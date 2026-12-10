@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { WhatsAppChatButton } from "@/components/WhatsAppChat";
-import { api, formatDate, formatNaira, orderSummaryText, statusLabels, statusStyles, type Order } from "@/lib/api";
+import { api, formatDate, formatNaira, orderSummaryText, orderWhatsAppMessage, paymentLabels, statusLabels, statusStyles, type Order } from "@/lib/api";
 import { useStoreConfig } from "@/lib/store-config";
 
 export default function OrderPage() {
@@ -48,22 +48,7 @@ export default function OrderPage() {
     `Hello ${config.brand_name}, I'm contacting you about my order ${order.reference}.\n\n` +
     orderSummaryText(order);
 
-  // Full order sent from the buyer's own WhatsApp, so the seller has every detail and can reply in that chat.
-  const paymentLine =
-    order.payment_method === "paystack"
-      ? `Paystack (${statusLabels[order.status]})`
-      : order.status === "pending_payment"
-        ? "Bank transfer (I'll send the transfer)"
-        : `Bank transfer (${statusLabels[order.status]})`;
-  const orderMessage =
-    `Hello ${config.brand_name}, I just placed an order.\n\n` +
-    `Order: ${order.reference}\n` +
-    `Name: ${order.customer_name}\n` +
-    `Phone: ${order.customer_phone}\n` +
-    `Delivery address: ${order.delivery_address}\n` +
-    `Payment: ${paymentLine}\n\n` +
-    orderSummaryText(order) +
-    `\n\nOrder page: ${window.location.origin}/order/${order.reference}`;
+  const orderMessage = orderWhatsAppMessage(order, config.brand_name, window.location.origin);
 
   return (
     <div className="container-x max-w-3xl py-10 sm:py-14">
@@ -115,7 +100,7 @@ export default function OrderPage() {
           <div><dt className="text-ink-500">Phone</dt><dd>{order.customer_phone}</dd></div>
           <div className="sm:col-span-2"><dt className="text-ink-500">Delivery address</dt><dd className="whitespace-pre-line">{order.delivery_address}</dd></div>
           <div><dt className="text-ink-500">Placed</dt><dd>{formatDate(order.created_at)}</dd></div>
-          <div><dt className="text-ink-500">Payment</dt><dd>{order.payment_method === "paystack" ? "Paystack" : "Bank transfer"}</dd></div>
+          <div><dt className="text-ink-500">Payment</dt><dd>{paymentLabels[order.payment_method]}</dd></div>
         </dl>
       </section>
 
@@ -137,6 +122,9 @@ function Headline({ order }: { order: Order }) {
     cancelled: { title: "This order was cancelled.", text: "If you think this is a mistake, chat with us on WhatsApp." },
   };
   let h = map[order.status];
+  if (!h && order.payment_method === "whatsapp") {
+    h = { title: "Order received — send it to us on WhatsApp", text: "Tap the green button to send your order. We'll reply on WhatsApp to agree payment and delivery." };
+  }
   if (!h && order.payment_method === "paystack") {
     h = { title: "Payment not completed", text: "We couldn't confirm your payment yet. If you were charged, chat with us on WhatsApp with your order reference." };
   }

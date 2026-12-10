@@ -139,8 +139,11 @@ func doAndCheck(client *http.Client, req *http.Request) error {
 }
 
 func methodLabel(m string) string {
-	if m == "paystack" {
+	switch m {
+	case "paystack":
 		return "Paystack"
+	case "whatsapp":
+		return "Arranged on WhatsApp"
 	}
 	return "Bank transfer"
 }

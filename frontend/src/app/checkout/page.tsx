@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import BookCover from "@/components/BookCover";
-import { LockIcon } from "@/components/icons";
-import { api, formatNaira, type BankDetails, type Order } from "@/lib/api";
+import { LockIcon, WhatsAppIcon } from "@/components/icons";
+import { api, formatNaira, orderWhatsAppMessage, whatsappLink, type BankDetails, type Order, type PaymentMethod } from "@/lib/api";
 import { useCart } from "@/lib/cart";
 import { useStoreConfig } from "@/lib/store-config";
 
 type CreateOrderResponse = { order: Order; authorization_url?: string; bank?: BankDetails };
-type Method = "paystack" | "transfer";
+type Method = PaymentMethod;
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -28,7 +28,14 @@ export default function CheckoutPage() {
   const [error, setError] = useState("");
 
   const chosen: Method | null =
-    method ?? (config.paystack_enabled ? "paystack" : config.transfer_enabled ? "transfer" : null);
+    method ??
+    (config.paystack_enabled
+      ? "paystack"
+      : config.transfer_enabled
+        ? "transfer"
+        : config.whatsapp_order_enabled
+          ? "whatsapp"
+          : null);
 
   if (!ready) return <div className="min-h-[50vh]" />;
   if (lines.length === 0) {
@@ -49,6 +56,9 @@ export default function CheckoutPage() {
     if (!chosen) return;
     setSubmitting(true);
     setError("");
+    // Open the WhatsApp tab now, while the click still counts as the buyer's action, so it isn't blocked as a pop-up.
+    const waTab = chosen === "whatsapp" ? window.open("", "_blank") : null;
+    if (waTab) waTab.opener = null;
     try {
       const res = await api<CreateOrderResponse>("/api/orders", {
         method: "POST",
@@ -59,18 +69,39 @@ export default function CheckoutPage() {
         },
       });
       clear();
-      if (res.authorization_url) {
+      if (chosen === "whatsapp") {
+        const link = whatsappLink(
+          config.whatsapp_number,
+          orderWhatsAppMessage(res.order, config.brand_name, window.location.origin),
+        );
+        if (waTab) {
+          waTab.location.href = link;
+          router.push(`/order/${res.order.reference}`);
+        } else {
+          window.location.href = link;
+        }
+      } else if (res.authorization_url) {
         window.location.href = res.authorization_url; // Paystack checkout
       } else {
         router.push(`/order/${res.order.reference}`);
       }
     } catch (err) {
+      waTab?.close();
       setError((err as Error).message);
       setSubmitting(false);
     }
   }
 
-  const submitLabel = submitting ? "Placing order…" : chosen === "paystack" ? `Pay ${formatNaira(total)}` : "Place order";
+  const viaWhatsApp = chosen === "whatsapp";
+  const submitLabel = submitting
+    ? "Placing order…"
+    : chosen === "paystack"
+      ? `Pay ${formatNaira(total)}`
+      : viaWhatsApp
+        ? "Place order on WhatsApp"
+        : "Place order";
+  const submitClass = viaWhatsApp ? "btn-whatsapp" : "btn-accent";
+  const submitIcon = viaWhatsApp ? <WhatsAppIcon className="h-5 w-5" /> : <LockIcon className="h-4 w-4" />;
 
   return (
     <div className="container-x pb-32 pt-8 sm:pt-12 lg:pb-0">
@@ -108,12 +139,20 @@ export default function CheckoutPage() {
               <Step n={2} />
               <h2 className="text-lg font-semibold">Payment</h2>
             </div>
-            {loaded && !config.paystack_enabled && !config.transfer_enabled && (
+            {loaded && !config.paystack_enabled && !config.transfer_enabled && !config.whatsapp_order_enabled && (
               <p className="mt-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
                 Online payment isn&apos;t set up yet. Please chat with us on WhatsApp to place your order.
               </p>
             )}
             <div className="mt-5 grid gap-3">
+              {config.whatsapp_order_enabled && (
+                <PaymentOption
+                  checked={chosen === "whatsapp"}
+                  onChange={() => setMethod("whatsapp")}
+                  title="Order on WhatsApp"
+                  detail="We'll open WhatsApp with your order written out. Press send, and we'll agree payment and delivery with you there."
+                />
+              )}
               {config.paystack_enabled && (
                 <PaymentOption
                   checked={chosen === "paystack"}
@@ -163,8 +202,8 @@ export default function CheckoutPage() {
             <span>{formatNaira(total)}</span>
           </div>
           {error && <p className="mt-4 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 lg:block">{error}</p>}
-          <button type="submit" form="checkout-form" className="btn-accent mt-6 hidden h-12 w-full text-[15px] lg:inline-flex" disabled={submitting || !chosen}>
-            <LockIcon className="h-4 w-4" /> {submitLabel}
+          <button type="submit" form="checkout-form" className={`${submitClass} mt-6 hidden h-12 w-full text-[15px] lg:inline-flex`} disabled={submitting || !chosen}>
+            {submitIcon} {submitLabel}
           </button>
           <p className="mt-4 hidden text-center text-xs text-ink-500 lg:block">Prices are confirmed by the store when you order.</p>
         </aside>
@@ -177,8 +216,8 @@ export default function CheckoutPage() {
             <p className="text-xs text-ink-500">Total</p>
             <p className="text-lg font-bold leading-tight">{formatNaira(total)}</p>
           </div>
-          <button type="submit" form="checkout-form" className="btn-accent h-12 flex-1 text-[15px]" disabled={submitting || !chosen}>
-            <LockIcon className="h-4 w-4" /> {submitLabel}
+          <button type="submit" form="checkout-form" className={`${submitClass} h-12 flex-1 text-[15px]`} disabled={submitting || !chosen}>
+            {submitIcon} {submitLabel}
           </button>
         </div>
       </div>

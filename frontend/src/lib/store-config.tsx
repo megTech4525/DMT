@@ -9,6 +9,7 @@ const fallback: StoreConfig = {
   currency: "NGN",
   paystack_enabled: false,
   transfer_enabled: false,
+  whatsapp_order_enabled: false,
   bank: { bank_name: "", account_number: "", account_name: "" },
 };
 

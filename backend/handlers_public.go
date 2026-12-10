@@ -11,15 +11,21 @@ import (
 	"strings"
 )
 
+// Until Paystack or bank details are set up, orders are placed and settled on WhatsApp.
+func (a *App) whatsAppOrdersEnabled() bool {
+	return a.cfg.PaystackSecretKey == "" && a.cfg.Bank.AccountNumber == "" && a.cfg.StoreWhatsApp != ""
+}
+
 // GET /api/config — public store settings the frontend needs.
 func (a *App) handleConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"brand_name":       a.cfg.BrandName,
-		"whatsapp_number":  a.cfg.StoreWhatsApp,
-		"currency":         "NGN",
-		"paystack_enabled": a.cfg.PaystackSecretKey != "",
-		"transfer_enabled": a.cfg.Bank.AccountNumber != "",
-		"bank":             a.cfg.Bank,
+		"brand_name":             a.cfg.BrandName,
+		"whatsapp_number":        a.cfg.StoreWhatsApp,
+		"currency":               "NGN",
+		"paystack_enabled":       a.cfg.PaystackSecretKey != "",
+		"transfer_enabled":       a.cfg.Bank.AccountNumber != "",
+		"whatsapp_order_enabled": a.whatsAppOrdersEnabled(),
+		"bank":                   a.cfg.Bank,
 	})
 }
 
@@ -125,6 +131,11 @@ func (a *App) handleCreateOrder(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "Bank transfer is not available right now")
 			return
 		}
+	case "whatsapp":
+		if !a.whatsAppOrdersEnabled() {
+			writeError(w, http.StatusBadRequest, "Please choose Paystack or bank transfer")
+			return
+		}
 	default:
 		writeError(w, http.StatusBadRequest, "Choose a payment method")
 		return
@@ -169,8 +180,10 @@ func (a *App) handleCreateOrder(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		resp["authorization_url"] = authURL
-	} else {
+	} else if o.PaymentMethod == "transfer" {
 		resp["bank"] = a.cfg.Bank
+	} else {
+		a.notifyOwner(ref, "NEW ORDER - WHATSAPP (agree payment with the customer)")
 	}
 	writeJSON(w, http.StatusCreated, resp)
 }
