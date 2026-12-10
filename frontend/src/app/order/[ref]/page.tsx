@@ -48,12 +48,44 @@ export default function OrderPage() {
     `Hello ${config.brand_name}, I'm contacting you about my order ${order.reference}.\n\n` +
     orderSummaryText(order);
 
+  // Full order sent from the buyer's own WhatsApp, so the seller has every detail and can reply in that chat.
+  const paymentLine =
+    order.payment_method === "paystack"
+      ? `Paystack (${statusLabels[order.status]})`
+      : order.status === "pending_payment"
+        ? "Bank transfer (I'll send the transfer)"
+        : `Bank transfer (${statusLabels[order.status]})`;
+  const orderMessage =
+    `Hello ${config.brand_name}, I just placed an order.\n\n` +
+    `Order: ${order.reference}\n` +
+    `Name: ${order.customer_name}\n` +
+    `Phone: ${order.customer_phone}\n` +
+    `Delivery address: ${order.delivery_address}\n` +
+    `Payment: ${paymentLine}\n\n` +
+    orderSummaryText(order) +
+    `\n\nOrder page: ${window.location.origin}/order/${order.reference}`;
+
   return (
     <div className="container-x max-w-3xl py-10 sm:py-14">
       <Headline order={order} />
 
       {order.payment_method === "transfer" && order.status === "pending_payment" && (
         <TransferInstructions order={order} onConfirmed={setOrder} />
+      )}
+
+      {config.whatsapp_number && order.status !== "cancelled" && (
+        <section className="mt-6 rounded-2xl border border-whatsapp/30 bg-whatsapp/5 p-5 sm:p-6">
+          <h2 className="font-semibold">Send your order to us on WhatsApp</h2>
+          <p className="mt-1 text-sm text-ink-600">
+            Tap the button and press send. Your order details are already written for you, and we&apos;ll reply in the
+            same chat to arrange delivery.
+          </p>
+          <WhatsAppChatButton
+            message={orderMessage}
+            label={`Send my order to ${config.brand_name}`}
+            className="mt-4 w-full sm:w-auto"
+          />
+        </section>
       )}
 
       <section className="card mt-6 p-6">
@@ -88,7 +120,7 @@ export default function OrderPage() {
       </section>
 
       <div className="mt-6 flex flex-wrap gap-3">
-        <WhatsAppChatButton message={chatMessage} label="Chat with the seller about this order" />
+        <WhatsAppChatButton message={chatMessage} label="Ask a question about this order" />
         <Link href="/" className="btn-outline">Continue shopping</Link>
       </div>
       <p className="mt-4 text-xs text-ink-500">Bookmark this page to check your order status later.</p>

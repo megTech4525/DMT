@@ -4,7 +4,10 @@
 !.env.d.ts
 *.pem
 *.key
-
+.env.example
+AGENTS.md
+DEPLOY_RENDER.md
+README.md
 # backend data & build
 backend/*.db
 backend/*.db-shm
