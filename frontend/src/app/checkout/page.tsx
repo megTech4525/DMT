@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import BookCover from "@/components/BookCover";
 import { LockIcon, WhatsAppIcon } from "@/components/icons";
 import { api, formatNaira, orderWhatsAppMessage, whatsappLink, type BankDetails, type Order, type PaymentMethod } from "@/lib/api";
@@ -12,20 +12,52 @@ import { useStoreConfig } from "@/lib/store-config";
 type CreateOrderResponse = { order: Order; authorization_url?: string; bank?: BankDetails };
 type Method = PaymentMethod;
 
+// What the buyer has typed is kept in this browser until the order is placed, so a refresh doesn't wipe it.
+const FORM_KEY = "dmt-checkout-form";
+const emptyForm = {
+  customer_name: "",
+  customer_phone: "",
+  customer_email: "",
+  delivery_address: "",
+  note: "",
+};
+type CheckoutForm = typeof emptyForm;
+
+function loadSavedForm(): Partial<CheckoutForm> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FORM_KEY) ?? "{}");
+    const out: Partial<CheckoutForm> = {};
+    for (const k of Object.keys(emptyForm) as (keyof CheckoutForm)[]) {
+      if (typeof saved?.[k] === "string") out[k] = saved[k].slice(0, 1000);
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
   const { lines, ready, total, clear } = useCart();
   const { config, loaded } = useStoreConfig();
-  const [form, setForm] = useState({
-    customer_name: "",
-    customer_phone: "",
-    customer_email: "",
-    delivery_address: "",
-    note: "",
-  });
+  const [form, setForm] = useState<CheckoutForm>(emptyForm);
+  const [restored, setRestored] = useState(false);
   const [method, setMethod] = useState<Method | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    setForm((f) => ({ ...f, ...loadSavedForm() }));
+    setRestored(true);
+  }, []);
+  useEffect(() => {
+    if (!restored) return;
+    try {
+      localStorage.setItem(FORM_KEY, JSON.stringify(form));
+    } catch {
+      // Storage full or blocked (private mode): the form still works, it just isn't remembered.
+    }
+  }, [form, restored]);
 
   const chosen: Method | null =
     method ??
@@ -69,6 +101,7 @@ export default function CheckoutPage() {
         },
       });
       clear();
+      localStorage.removeItem(FORM_KEY);
       if (chosen === "whatsapp") {
         const link = whatsappLink(
           config.whatsapp_number,

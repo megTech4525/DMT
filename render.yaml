@@ -26,11 +26,8 @@ services:
         value: DMT BOOK HUB
       - key: SEED_SAMPLE_DATA
         value: "true"
-      - key: FRONTEND_URL # used for the Paystack return link and admin links in alerts
-        fromService:
-          type: web
-          name: dmt-web
-          property: host
+      - key: FRONTEND_URL # the store's public address, e.g. https://dmt-web.onrender.com (Paystack return link, links in alerts)
+        sync: false
       - key: ADMIN_SECRET
         generateValue: true
       - key: ADMIN_PASSWORD
