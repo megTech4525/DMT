@@ -74,6 +74,19 @@ CREATE TABLE IF NOT EXISTS images (
 	data         BLOB NOT NULL,
 	created_at   TEXT NOT NULL DEFAULT ` + nowSQL + `
 );
+
+-- Everything that changed in the store, newest last (shown in the admin "History" tab).
+CREATE TABLE IF NOT EXISTS history (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	created_at TEXT NOT NULL,                -- UTC, e.g. 2026-12-12T09:30:00Z
+	actor      TEXT NOT NULL,                -- admin | customer | system
+	kind       TEXT NOT NULL,                -- book | section | order | image | login
+	action     TEXT NOT NULL,                -- created | updated | deleted | status | ...
+	ref        TEXT NOT NULL DEFAULT '',
+	summary    TEXT NOT NULL,
+	details    TEXT NOT NULL DEFAULT '[]'    -- JSON list of {field, from, to}
+);
+CREATE INDEX IF NOT EXISTS idx_history_created ON history(created_at);
 `
 
 // openDB connects to Turso when TURSO_DATABASE_URL is set, otherwise to a local SQLite file.

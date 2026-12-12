@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -58,10 +59,12 @@ func (a *App) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if subtle.ConstantTimeCompare([]byte(req.Password), []byte(a.cfg.AdminPassword)) != 1 {
+		a.logFailedLogin(r.Context())
 		time.Sleep(500 * time.Millisecond) // slow down guessing
 		writeError(w, http.StatusUnauthorized, "Wrong password")
 		return
 	}
+	a.logHistory(r.Context(), actorAdmin, "login", "signed_in", "", "Admin signed in", nil)
 	writeJSON(w, http.StatusOK, map[string]string{"token": a.signToken(time.Now().Add(adminTokenTTL).Unix())})
 }
 
@@ -144,6 +147,8 @@ func (a *App) handleAdminCreateBook(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	a.logHistory(r.Context(), actorAdmin, "book", "created", strconv.FormatInt(id, 10),
+		fmt.Sprintf("Added book \"%s\" (%s, %d in stock)", b.Title, formatNaira(b.Price), b.Stock), nil)
 	writeJSON(w, http.StatusCreated, b)
 }
 
@@ -165,6 +170,16 @@ func (a *App) handleAdminUpdateBook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "That section no longer exists")
 		return
 	}
+	old, err := a.getBook(r.Context(), id)
+	if errors.Is(err, errNotFound) {
+		writeError(w, http.StatusNotFound, "Book not found")
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	changes := a.bookChanges(r.Context(), old, in)
 	res, err := a.db.ExecContext(r.Context(), `UPDATE books SET title = ?, author = ?, description = ?, price = ?, stock = ?,
 		cover_url = ?, category_id = ?, featured = ?, active = ? WHERE id = ?`,
 		in.Title, in.Author, in.Description, in.Price, in.Stock, in.CoverURL, in.CategoryID, b2i(in.Featured), b2i(in.Active), id)
@@ -181,6 +196,10 @@ func (a *App) handleAdminUpdateBook(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	if len(changes) > 0 {
+		a.logHistory(r.Context(), actorAdmin, "book", "updated", strconv.FormatInt(id, 10),
+			fmt.Sprintf("Edited book \"%s\"", b.Title), changes)
+	}
 	writeJSON(w, http.StatusOK, b)
 }
 
@@ -190,6 +209,7 @@ func (a *App) handleAdminDeleteBook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "Book not found")
 		return
 	}
+	old, _ := a.getBook(r.Context(), id)
 	res, err := a.db.ExecContext(r.Context(), `DELETE FROM books WHERE id = ?`, id)
 	if err != nil {
 		serverError(w, err)
@@ -199,6 +219,8 @@ func (a *App) handleAdminDeleteBook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "Book not found")
 		return
 	}
+	a.logHistory(r.Context(), actorAdmin, "book", "deleted", strconv.FormatInt(id, 10),
+		fmt.Sprintf("Removed book \"%s\"", old.Title), nil)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -229,6 +251,8 @@ func (a *App) handleAdminCreateCategory(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id, _ := res.LastInsertId()
+	a.logHistory(r.Context(), actorAdmin, "section", "created", strconv.FormatInt(id, 10),
+		fmt.Sprintf("Added section \"%s\"", req.Name), nil)
 	writeJSON(w, http.StatusCreated, Category{ID: id, Name: req.Name, Slug: slug})
 }
 
@@ -246,7 +270,10 @@ func (a *App) handleAdminDeleteCategory(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(r.Context(), `UPDATE books SET category_id = NULL WHERE category_id = ?`, id); err != nil {
+	var name string
+	_ = tx.QueryRowContext(r.Context(), `SELECT name FROM categories WHERE id = ?`, id).Scan(&name)
+	moved, err := tx.ExecContext(r.Context(), `UPDATE books SET category_id = NULL WHERE category_id = ?`, id)
+	if err != nil {
 		serverError(w, err)
 		return
 	}
@@ -257,6 +284,13 @@ func (a *App) handleAdminDeleteCategory(w http.ResponseWriter, r *http.Request) 
 	if err := tx.Commit(); err != nil {
 		serverError(w, err)
 		return
+	}
+	if name != "" {
+		summary := fmt.Sprintf("Removed section \"%s\"", name)
+		if n, _ := moved.RowsAffected(); n > 0 {
+			summary += fmt.Sprintf(" (%d book(s) now without a section)", n)
+		}
+		a.logHistory(r.Context(), actorAdmin, "section", "deleted", strconv.FormatInt(id, 10), summary, nil)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -307,10 +341,16 @@ func (a *App) handleAdminUpdateOrder(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	before := o.Status
 	o, err = a.getOrder(r.Context(), "id = ?", id)
 	if err != nil {
 		serverError(w, err)
 		return
+	}
+	if o.Status != before {
+		a.logHistory(r.Context(), actorAdmin, "order", "status", o.Reference,
+			fmt.Sprintf("Order %s (%s): marked %s", o.Reference, o.CustomerName, statusWord(o.Status)),
+			[]Change{{"Status", statusWord(before), statusWord(o.Status)}})
 	}
 	writeJSON(w, http.StatusOK, o)
 }

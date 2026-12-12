@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import BooksPanel from "@/components/admin/BooksPanel";
 import CategoriesPanel from "@/components/admin/CategoriesPanel";
+import HistoryPanel from "@/components/admin/HistoryPanel";
 import OrdersPanel from "@/components/admin/OrdersPanel";
 import Photo from "@/components/Photo";
 import { photos } from "@/lib/images";
 import { api, ApiError } from "@/lib/api";
 
 const TOKEN_KEY = "dmt-admin-token";
-type Tab = "orders" | "books" | "sections";
+type Tab = "orders" | "books" | "sections" | "history";
 
 export default function AdminPage() {
   const [token, setToken] = useState<string | null>(null);
@@ -51,6 +52,7 @@ export default function AdminPage() {
     { id: "orders", label: "Orders" },
     { id: "books", label: "Books" },
     { id: "sections", label: "Sections" },
+    { id: "history", label: "History" },
   ];
 
   return (
@@ -76,6 +78,7 @@ export default function AdminPage() {
         {tab === "orders" && <OrdersPanel token={token} onError={onError} />}
         {tab === "books" && <BooksPanel token={token} onError={onError} />}
         {tab === "sections" && <CategoriesPanel token={token} onError={onError} />}
+        {tab === "history" && <HistoryPanel token={token} onError={onError} />}
       </div>
     </div>
   );

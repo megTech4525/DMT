@@ -108,6 +108,7 @@ func (a *App) routes() http.Handler {
 	mux.Handle("GET /api/admin/orders", admin(a.handleAdminListOrders))
 	mux.Handle("PATCH /api/admin/orders/{id}", admin(a.handleAdminUpdateOrder))
 	mux.Handle("POST /api/admin/upload", admin(a.handleAdminUpload))
+	mux.Handle("GET /api/admin/history", admin(a.handleAdminHistory))
 
 	mux.HandleFunc("GET /uploads/{name...}", a.handleImage)
 

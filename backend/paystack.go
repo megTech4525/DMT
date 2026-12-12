@@ -95,6 +95,9 @@ func (a *App) confirmPaystack(ctx context.Context, o Order, txn paystackTxn) err
 	}
 	if changed {
 		a.notifyOwner(o.Reference, "NEW PAID ORDER")
+		a.logHistory(ctx, actorSystem, "order", "status", o.Reference,
+			fmt.Sprintf("Order %s paid with Paystack (%s)", o.Reference, formatNaira(o.Total)),
+			[]Change{{"Status", statusWord(o.Status), statusWord(StatusPaid)}})
 	}
 	return nil
 }

@@ -170,12 +170,18 @@ func (a *App) handleCreateOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	a.logHistory(r.Context(), actorCustomer, "order", "placed", o.Reference,
+		fmt.Sprintf("New order %s from %s: %s, %s", o.Reference, o.CustomerName, formatNaira(o.Total), methodWord(o.PaymentMethod)), nil)
+
 	resp := map[string]any{"order": o}
 	if o.PaymentMethod == "paystack" {
 		authURL, err := a.paystackInitialize(r.Context(), o)
 		if err != nil {
 			log.Printf("paystack initialize %s: %v", ref, err)
 			_, _ = a.db.ExecContext(r.Context(), `UPDATE orders SET status = ? WHERE reference = ?`, StatusCancelled, ref)
+			a.logHistory(r.Context(), actorSystem, "order", "status", ref,
+				fmt.Sprintf("Order %s cancelled: Paystack could not start the payment", ref),
+				[]Change{{"Status", statusWord(StatusPendingPayment), statusWord(StatusCancelled)}})
 			writeError(w, http.StatusBadGateway, "Could not start card payment. Please try again or pay by bank transfer.")
 			return
 		}
@@ -281,6 +287,9 @@ func (a *App) handleTransferConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	if n, _ := res.RowsAffected(); n == 1 {
 		a.notifyOwner(ref, "NEW ORDER - BANK TRANSFER (please confirm you received the money)")
+		a.logHistory(r.Context(), actorCustomer, "order", "status", ref,
+			fmt.Sprintf("Order %s: customer says the transfer was sent (from %s)", ref, req.SenderName),
+			[]Change{{"Status", statusWord(StatusPendingPayment), statusWord(StatusAwaitingConfirmation)}})
 	}
 	o, err := a.getOrderByRef(r.Context(), ref)
 	if errors.Is(err, errNotFound) {
